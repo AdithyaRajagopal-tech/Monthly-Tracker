@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PayTrack — Bank Statement Categorizer & Group Reconciler</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -302,9 +303,18 @@
     <div class="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-base font-semibold text-slate-900">Import Bank Statement (CSV / TSV)</h3>
+          <h3 class="text-base font-semibold text-slate-900">Import Bank Statement (CSV / TSV / Excel)</h3>
           <p class="text-xs text-slate-500">Parsed locally in your browser. No data leaves your device.</p>
         </div>
+        <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-700 text-lg font-semibold">✕</button>
+      </div>
+
+      <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-6 text-center transition cursor-pointer bg-slate-50/60"
+        onclick="document.getElementById('csvFileInput').click()">
+        <p class="text-sm font-medium text-slate-700">Drag &amp; drop a CSV, TSV, or Excel (.xls / .xlsx) file here</p>
+        <p class="text-xs text-slate-400 mt-1">Supports Date, Description/Narration, Custom Name, Debit, Credit, Category</p>
+        <input id="csvFileInput" type="file" accept=".csv,.tsv,.txt,.xls,.xlsx" class="hidden" onchange="handleFileSelect(event)" />
+      </div>
         <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-700 text-lg font-semibold">✕</button>
       </div>
 
@@ -1215,6 +1225,29 @@
     function handleFileSelect(e) {
       const file = e.target.files?.[0];
       if (!file) return;
+      const lowerName = file.name.toLowerCase();
+
+      if (lowerName.endsWith('.xls') || lowerName.endsWith('.xlsx')) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const data = new Uint8Array(ev.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const sheet = workbook.Sheets[firstSheetName];
+            const csvText = XLSX.utils.sheet_to_csv(sheet);
+            document.getElementById('rawPasteInput').value = csvText;
+            prepareMappingFromPaste();
+            showToast(`Loaded Excel sheet "${firstSheetName}" from ${file.name}.`);
+          } catch (err) {
+            console.error('Excel parse error:', err);
+            showToast('Could not parse Excel file. Please check the file format.');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = ev => {
         document.getElementById('rawPasteInput').value = ev.target.result;
