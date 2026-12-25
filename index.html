@@ -26,7 +26,7 @@
       line-height: 1.45;
     }
     .container {
-      max-width: 1160px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 20px;
       display: grid;
@@ -53,12 +53,13 @@
       margin: 0 0 12px;
       font-size: 1rem;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     label { display: grid; gap: 4px; font-size: 0.82rem; color: var(--muted); }
     input, select, button {
@@ -87,7 +88,7 @@
     .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
     .kpi .meta { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
     .bars { display: grid; gap: 8px; }
-    .bar-row { display: grid; grid-template-columns: 140px 1fr 95px; gap: 10px; align-items: center; font-size: 0.88rem; }
+    .bar-row { display: grid; grid-template-columns: 145px 1fr 95px; gap: 10px; align-items: center; font-size: 0.88rem; }
     .bar-track { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--accent); }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
@@ -125,6 +126,7 @@
       </div>
       <div class="row">
         <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" />
+        <button class="secondary" id="recategorizeBtn" type="button">Re-categorize All</button>
         <button class="secondary" id="resetDemoBtn" type="button">Load Sample Data</button>
         <button class="danger" id="clearAllBtn" type="button">Clear All</button>
       </div>
@@ -135,8 +137,8 @@
       <h2>
         <span>Watchlist (Top-Down Spend)</span>
         <form id="watchlistForm" class="row" style="margin:0">
-          <input type="text" id="watchLabel" placeholder="Label (e.g. Snacks)" required style="width:150px" />
-          <input type="text" id="watchKeywords" placeholder="Keywords (e.g. swiggy, zomato)" required style="width:210px" />
+          <input type="text" id="watchLabel" placeholder="Label (e.g. Dinner)" required style="width:140px" />
+          <input type="text" id="watchKeywords" placeholder="Keywords (e.g. dinner, swiggy)" required style="width:210px" />
           <button type="submit">+ Pin Tracker</button>
         </form>
       </h2>
@@ -162,17 +164,18 @@
       <form id="txForm" class="panel">
         <h2>Add Transaction</h2>
         <div class="grid-2">
-          <label>Amount <input type="number" id="txAmount" step="0.01" min="0.01" placeholder="250" required /></label>
+          <label>Amount <input type="number" id="txAmount" step="0.01" min="0.01" placeholder="340" required /></label>
           <label>Date <input type="date" id="txDate" required /></label>
           <label>Category
             <select id="txCategory">
-              <option>Snacks</option>
               <option>Dinner</option>
+              <option>Snacks</option>
               <option>Protein</option>
               <option>Food Delivery</option>
               <option>Groceries</option>
               <option>Bills &amp; Rent</option>
               <option>Transport</option>
+              <option>Income</option>
               <option>Other</option>
             </select>
           </label>
@@ -183,7 +186,7 @@
             </select>
           </label>
         </div>
-        <label style="margin-top:10px">Description <input type="text" id="txDesc" placeholder="e.g. Swiggy bowl or Whey protein" required /></label>
+        <label style="margin-top:10px">Description <input type="text" id="txDesc" placeholder="e.g. UPI-SWIGGY-...-DINNER" required /></label>
         <div class="row" style="margin-top:12px">
           <button type="submit">Add Entry</button>
           <span id="txStatus" class="status"></span>
@@ -192,7 +195,7 @@
 
       <div class="panel">
         <h2>Statement Import &amp; Column Mapping</h2>
-        <div class="sub">Skips decorative header lines (like <code>****</code>) and lets you map Date, Narration, Withdrawal, and Deposit columns.</div>
+        <div class="sub">Skips <code>****</code> banners and stops at <code>STATEMENT SUMMARY</code> footers. Defaults to A=Date, B=Narration, E=Withdrawal, F=Deposit when headers are absent.</div>
         <div id="mapperBox" class="mapper">
           <div class="grid-2">
             <label>Date Column <select id="mapDate"></select></label>
@@ -244,17 +247,16 @@
   <script>
     const STORAGE_KEY = 'paytrack_v1';
     const DEFAULT_WATCHLIST = [
-      { id: 'w-swiggy', label: 'Swiggy', keywords: ['swiggy'] },
-      { id: 'w-zomato', label: 'Zomato', keywords: ['zomato'] },
+      { id: 'w-dinner', label: 'Dinner', keywords: ['dinner', 'restaurant', 'cafe'] },
+      { id: 'w-snacks', label: 'Snacks', keywords: ['snack', 'snacks', 'bakery', 'chips'] },
       { id: 'w-protein', label: 'Protein', keywords: ['protein', 'whey', 'creatine'] },
-      { id: 'w-dinner', label: 'Dinner', keywords: ['dinner', 'restaurant', 'cafe'] }
+      { id: 'w-swiggy', label: 'Swiggy', keywords: ['swiggy', 'zomato'] }
     ];
     const SAMPLE_TX = [
-      { id: '1', date: '2026-12-24', desc: 'Swiggy Instamart Snacks', category: 'Snacks', type: 'debit', amount: 340 },
-      { id: '2', date: '2026-12-23', desc: 'Swiggy Dinner Bowl', category: 'Dinner', type: 'debit', amount: 520 },
+      { id: '1', date: '2026-11-29', desc: 'UPI-SWIGGY-ICICI-DINNER', category: 'Dinner', type: 'debit', amount: 340 },
+      { id: '2', date: '2026-11-27', desc: 'UPI-NANGANALLUR-SNACKS', category: 'Snacks', type: 'debit', amount: 70 },
       { id: '3', date: '2026-12-20', desc: 'Whey Protein Isolate 1kg', category: 'Protein', type: 'debit', amount: 2499 },
-      { id: '4', date: '2026-12-18', desc: 'Zomato Late Night Order', category: 'Food Delivery', type: 'debit', amount: 410 },
-      { id: '5', date: '2026-12-10', desc: 'High Protein Milk & Oats', category: 'Groceries', type: 'debit', amount: 860 }
+      { id: '4', date: '2026-12-18', desc: 'Zomato Late Night Order', category: 'Food Delivery', type: 'debit', amount: 410 }
     ];
 
     let state = loadState();
@@ -266,12 +268,12 @@
         if (raw && Array.isArray(raw.transactions)) {
           return {
             transactions: raw.transactions,
-            watchlist: Array.isArray(raw.watchlist) && raw.watchlist.length ? raw.watchlist : DEFAULT_WATCHLIST,
+            watchlist: Array.isArray(raw.watchlist) && raw.watchlist.length ? raw.watchlist : DEFAULT_WATCHLIST.slice(),
             mapping: raw.mapping || {}
           };
         }
       } catch (_) {}
-      return { transactions: SAMPLE_TX, watchlist: DEFAULT_WATCHLIST, mapping: {} };
+      return { transactions: SAMPLE_TX.slice(), watchlist: DEFAULT_WATCHLIST.slice(), mapping: {} };
     }
 
     function saveState() {
@@ -280,34 +282,54 @@
 
     function guessCategory(desc, fallback = 'Other') {
       const s = String(desc || '').toLowerCase();
+      if (/(?:^|[-_\s/])dinners?(?:$|[-_\s/])|\bdinner\b/.test(s)) return 'Dinner';
+      if (/(?:^|[-_\s/])snacks?(?:$|[-_\s/])|\bsnacks?\b/.test(s)) return 'Snacks';
       if (/protein|whey|casein|creatine/.test(s)) return 'Protein';
       if (/swiggy|zomato|blinkit|zepto|ubereats/.test(s)) return 'Food Delivery';
-      if (/snack|chips|biscuit|bakery|coffee|tea/.test(s)) return 'Snacks';
-      if (/dinner|supper|restaurant|bistro|dine/.test(s)) return 'Dinner';
-      if (/milk|oats|grocery|supermarket|mart/.test(s)) return 'Groceries';
+      if (/milk|oats|grocery|supermarket|mart|hypermarket/.test(s)) return 'Groceries';
       if (/rent|electric|water|wifi|broadband|bill/.test(s)) return 'Bills & Rent';
-      if (/uber|ola|metro|fuel|petrol|rapido/.test(s)) return 'Transport';
+      if (/uber|ola|metro|fuel|petrol|rapido|petronet/.test(s)) return 'Transport';
       return fallback;
     }
 
+    function isFooterOrDividerRow(rowText) {
+      const t = String(rowText || '').trim();
+      if (!t) return true;
+      if (/^[\*\-=_#\s]+$/.test(t)) return true;
+      return /statement summary|opening balance|closing bal|dr count|cr count|generated by|requesting branch/i.test(t);
+    }
+
     function toIsoDate(val) {
-      if (!val) return '';
+      if (val === null || val === undefined || val === '') return '';
+      if (typeof val === 'number' && isFinite(val)) {
+        const epoch = new Date(Date.UTC(1899, 11, 30));
+        const d = new Date(epoch.getTime() + val * 86400000);
+        return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+      }
       if (val instanceof Date && !isNaN(val)) return val.toISOString().slice(0, 10);
       const str = String(val).trim();
       if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
       const m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
       if (m) {
-        const y = m[3].length === 2 ? '20' + m[3] : m[3];
-        return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        const day = m[1].padStart(2, '0');
+        const month = m[2].padStart(2, '0');
+        const year = m[3].length === 2 ? '20' + m[3] : m[3];
+        return `${year}-${month}-${day}`;
       }
       const d = new Date(str);
       return isNaN(d) ? '' : d.toISOString().slice(0, 10);
     }
 
     function parseNum(val) {
-      if (typeof val === 'number') return isFinite(val) ? val : 0;
+      if (typeof val === 'number') return isFinite(val) ? Math.abs(val) : 0;
       const n = parseFloat(String(val || '').replace(/[^0-9.-]/g, ''));
-      return isFinite(n) ? n : 0;
+      return isFinite(n) ? Math.abs(n) : 0;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
     }
 
     function getFilteredTx() {
@@ -327,13 +349,11 @@
       const debits = filtered.filter(t => t.type === 'debit');
       const totalDebit = debits.reduce((sum, t) => sum + t.amount, 0);
 
-      // Filter summary
       const from = document.getElementById('dateFrom').value || 'start';
       const to = document.getElementById('dateTo').value || 'now';
       document.getElementById('filterSummary').textContent =
         `Showing ${filtered.length} entries (${from} → ${to})`;
 
-      // Watchlist cards
       const watchGrid = document.getElementById('watchlistGrid');
       watchGrid.innerHTML = state.watchlist.map(w => {
         const matches = debits.filter(t =>
@@ -344,7 +364,7 @@
           <div class="kpi">
             <div class="row" style="justify-content:space-between">
               <span class="title">${escapeHtml(w.label)}</span>
-              <button class="secondary" style="padding:2px 7px;font-size:0.75rem" onclick="removeWatch('${w.id}')">×</button>
+              <button class="secondary" style="padding:2px 7px;font-size:0.75rem" data-remove-watch="${escapeHtml(w.id)}">×</button>
             </div>
             <div class="val">${sum.toFixed(2)}</div>
             <div class="meta">${matches.length} tx · ${escapeHtml(w.keywords.join(', '))}</div>
@@ -352,7 +372,6 @@
         `;
       }).join('');
 
-      // Category allocation
       const byCat = {};
       for (const t of debits) {
         byCat[t.category] = (byCat[t.category] || 0) + t.amount;
@@ -372,7 +391,6 @@
           }).join('')
         : '<div class="sub">No debit transactions in this range.</div>';
 
-      // Table
       const tbody = document.getElementById('txTableBody');
       tbody.innerHTML = filtered
         .slice()
@@ -384,28 +402,29 @@
             <td><span class="pill">${escapeHtml(t.category)}</span></td>
             <td>${t.type}</td>
             <td class="num">${t.type === 'debit' ? '-' : '+'}${t.amount.toFixed(2)}</td>
-            <td class="num"><button class="secondary" style="padding:3px 8px" onclick="deleteTx('${t.id}')">Delete</button></td>
+            <td class="num"><button class="secondary" style="padding:3px 8px" data-delete-tx="${escapeHtml(t.id)}">Delete</button></td>
           </tr>
         `).join('') || '<tr><td colspan="6" class="sub">No matching transactions.</td></tr>';
     }
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, c => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[c]));
-    }
-
-    function deleteTx(id) {
-      state.transactions = state.transactions.filter(t => t.id !== id);
-      saveState();
-      render();
-    }
-
-    function removeWatch(id) {
+    // Event delegation for watchlist & table buttons
+    document.getElementById('watchlistGrid').addEventListener('click', e => {
+      const btn = e.target.closest('[data-remove-watch]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-remove-watch');
       state.watchlist = state.watchlist.filter(w => w.id !== id);
       saveState();
       render();
-    }
+    });
+
+    document.getElementById('txTableBody').addEventListener('click', e => {
+      const btn = e.target.closest('[data-delete-tx]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-delete-tx');
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+      render();
+    });
 
     // Manual transaction
     document.getElementById('txDate').value = new Date().toISOString().slice(0, 10);
@@ -482,20 +501,24 @@
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
 
-      // Skip decorative lines like "****" and find the first real header row
       let headerIdx = rawRows.findIndex(r => {
         const nonEmpty = r.map(v => String(v).trim()).filter(Boolean);
         if (nonEmpty.length < 2) return false;
         if (nonEmpty.every(v => /^[\*\-=_#]+$/.test(v))) return false;
         return nonEmpty.some(v => /date|narration|description|particulars|withdrawal|debit|deposit|credit|amount/i.test(v));
       });
-      if (headerIdx === -1) {
-        headerIdx = rawRows.findIndex(r => r.filter(v => String(v).trim()).length >= 2);
-      }
-      if (headerIdx === -1) return;
 
-      const headers = rawRows[headerIdx].map((h, i) => String(h || `Col_${i + 1}`).trim());
-      const rows = rawRows.slice(headerIdx + 1).filter(r => r.some(v => String(v).trim() !== ''));
+      let headers = [];
+      let rows = [];
+      if (headerIdx >= 0) {
+        headers = rawRows[headerIdx].map((h, i) => String(h || `Col_${i + 1}`).trim());
+        rows = rawRows.slice(headerIdx + 1);
+      } else {
+        const maxCols = Math.max(6, ...rawRows.map(r => r.length));
+        headers = Array.from({ length: maxCols }, (_, i) => `Col_${String.fromCharCode(65 + i)}`);
+        rows = rawRows;
+      }
+
       parsedSheet = { headers, rows };
 
       const fillSelect = (id, allowNone = false) => {
@@ -513,10 +536,11 @@
       const nIdx = pick(/narration|description|particulars|remarks/i);
       const wIdx = pick(/withdrawal|debit/i);
       const cIdx = pick(/deposit|credit/i);
-      if (dIdx >= 0) document.getElementById('mapDate').value = dIdx;
-      if (nIdx >= 0) document.getElementById('mapDesc').value = nIdx;
-      if (wIdx >= 0) document.getElementById('mapDebit').value = wIdx;
-      if (cIdx >= 0) document.getElementById('mapCredit').value = cIdx;
+
+      document.getElementById('mapDate').value = dIdx >= 0 ? dIdx : 0;
+      document.getElementById('mapDesc').value = nIdx >= 0 ? nIdx : 1;
+      document.getElementById('mapDebit').value = wIdx >= 0 ? wIdx : Math.min(4, headers.length - 1);
+      document.getElementById('mapCredit').value = cIdx >= 0 ? cIdx : (headers.length > 5 ? 5 : '');
 
       document.getElementById('mapperBox').classList.add('active');
     });
@@ -530,11 +554,18 @@
 
       let added = 0;
       for (const r of parsedSheet.rows) {
+        const rowJoined = r.join(' ');
+        if (isFooterOrDividerRow(rowJoined)) {
+          if (/statement summary/i.test(rowJoined)) break;
+          continue;
+        }
         const date = toIsoDate(r[dCol]);
         const desc = String(r[nCol] || '').trim();
+        if (isFooterOrDividerRow(desc)) continue;
         const debit = parseNum(r[wCol]);
         const credit = cCol >= 0 ? parseNum(r[cCol]) : 0;
         if (!date && !desc) continue;
+
         if (debit > 0) {
           state.transactions.push({
             id: 'imp-' + Date.now() + '-' + added,
@@ -559,6 +590,14 @@
       }
       saveState();
       document.getElementById('mapStatus').textContent = `Imported ${added} rows.`;
+      render();
+    });
+
+    document.getElementById('recategorizeBtn').addEventListener('click', () => {
+      state.transactions = state.transactions.map(t =>
+        t.type === 'debit' ? { ...t, category: guessCategory(t.desc, t.category) } : t
+      );
+      saveState();
       render();
     });
 
