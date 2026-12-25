@@ -3,1432 +3,579 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PayTrack — Bank Statement Categorizer & Group Reconciler</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#f0fdfa',
-              100: '#ccfbf1',
-              600: '#0d9488',
-              700: '#0f766e',
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <title>PayTrack — Spend Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
-    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8fafc; color: #0f172a; }
-    .tabular-nums { font-variant-numeric: tabular-nums; }
-    .drag-over { outline: 2px dashed #0d9488; outline-offset: -2px; background-color: #f0fdfa !important; }
-    .txn-dragging { opacity: 0.55; transform: scale(0.99); }
-    /* Subtle custom scrollbars */
-    ::-webkit-scrollbar { width: 7px; height: 7px; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    ::-webkit-scrollbar-track { background: transparent; }
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #f43f5e;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      gap: 18px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    label { display: grid; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 10px;
+    }
+    button {
+      cursor: pointer;
+      background: #0284c7;
+      border-color: #0284c7;
+      font-weight: 600;
+    }
+    button.secondary { background: var(--panel-2); border-color: var(--border); font-weight: 500; }
+    button.danger { background: #9f1239; border-color: #be123c; }
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .kpi .title { color: var(--muted); font-size: 0.82rem; }
+    .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
+    .kpi .meta { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+    .bars { display: grid; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 140px 1fr 95px; gap: 10px; align-items: center; font-size: 0.88rem; }
+    .bar-track { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .mapper {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      display: none;
+    }
+    .mapper.active { display: block; }
+    .status { font-size: 0.85rem; color: var(--accent-2); }
+    @media (max-width: 640px) {
+      .bar-row { grid-template-columns: 100px 1fr 78px; }
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col text-slate-900 antialiased">
-
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
-          ₹
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="font-semibold text-sm sm:text-base tracking-tight truncate">PayTrack</span>
-            <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200" title="All parsing and storage stay in your browser's localStorage">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              100% Local Privacy
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-500 hidden sm:block truncate">Bank Statement Categorizer &amp; Group Reconciler</p>
-        </div>
-      </div>
-
-      <!-- Global Search -->
-      <div class="flex-1 max-w-md hidden lg:block">
-        <div class="relative">
-          <input id="globalSearch" type="text" placeholder="Search custom name, narration, or UPI ref..."
-            class="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 transition" />
-          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="7" /><path d="m21 21-4.35-4.35" />
-          </svg>
-        </div>
-      </div>
-
-      <!-- Actions -->
-      <div class="flex items-center gap-2 shrink-0">
-        <button onclick="openImportModal('upload')" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition flex items-center gap-1.5">
-          <span>Import Statement</span>
-        </button>
-        <div class="relative">
-          <button onclick="toggleExportMenu()" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
-            Export
-          </button>
-          <div id="exportMenu" class="hidden absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-40 text-sm">
-            <button onclick="exportCSV(); toggleExportMenu();" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700">Download Reconciled CSV</button>
-            <button onclick="exportJSON(); toggleExportMenu();" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700">Download JSON Backup</button>
-            <div class="my-1 border-t border-slate-100"></div>
-            <button onclick="resetAllData(); toggleExportMenu();" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600">Reset / Clear Local Data</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Workspace -->
-  <div class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex-1 flex flex-col lg:flex-row gap-6">
-
-    <!-- Left Sidebar -->
-    <aside class="w-full lg:w-60 shrink-0 flex flex-col gap-4">
-      <nav class="bg-white border border-slate-200 rounded-2xl p-2 flex lg:flex-col gap-1 overflow-x-auto">
-        <button data-tab="reconciler" onclick="switchTab('reconciler')" class="nav-tab flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition bg-teal-50 text-teal-700">
-          <span>Reconciler</span>
-        </button>
-        <button data-tab="unique-names" onclick="switchTab('unique-names')" class="nav-tab flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition text-slate-600 hover:bg-slate-50">
-          <span>Unique Names</span>
-        </button>
-        <button data-tab="insights" onclick="switchTab('insights')" class="nav-tab flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition text-slate-600 hover:bg-slate-50">
-          <span>Alerts &amp; SIPs</span>
-          <span id="alertBadge" class="ml-auto px-1.5 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800 tabular-nums">0</span>
-        </button>
-        <button data-tab="rules" onclick="switchTab('rules')" class="nav-tab flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition text-slate-600 hover:bg-slate-50">
-          <span>Auto Rules</span>
-          <span id="ruleBadge" class="ml-auto px-1.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700 tabular-nums">0</span>
-        </button>
-      </nav>
-
-      <!-- Quick Category Filter Card -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-3.5 hidden lg:block">
-        <div class="flex items-center justify-between mb-2.5">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">GPay Categories</h3>
-          <button onclick="openAddCategoryModal()" class="text-xs font-medium text-teal-600 hover:text-teal-700">+ Add</button>
-        </div>
-        <div id="sidebarCategoryList" class="space-y-1 max-h-[420px] overflow-y-auto pr-1"></div>
-      </div>
-    </aside>
-
-    <!-- Main Content Area -->
-    <main class="flex-1 min-w-0 space-y-5">
-
-      <!-- KPI Row -->
-      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-medium text-slate-500">Total Spent (Debits)</div>
-          <div id="kpiTotalSpent" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">₹0.00</div>
-          <div id="kpiCredits" class="text-xs text-emerald-600 mt-1 tabular-nums">Credits: ₹0.00</div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-medium text-slate-500">Categorized Ratio</div>
-          <div id="kpiCategorized" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">0 / 0</div>
-          <div class="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
-            <div id="kpiProgressBar" class="h-full bg-teal-600 rounded-full transition-all duration-300" style="width: 0%"></div>
-          </div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-medium text-slate-500">Needs Review</div>
-          <div id="kpiUncategorized" class="text-2xl font-bold text-amber-600 mt-1 tabular-nums">0</div>
-          <div class="text-xs text-slate-500 mt-1">Uncategorized transactions</div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-medium text-slate-500">Top Spending Group</div>
-          <div id="kpiTopGroup" class="text-lg font-bold text-slate-900 mt-1 truncate">—</div>
-          <div id="kpiTopGroupAmt" class="text-xs text-slate-500 mt-1 tabular-nums">₹0.00</div>
-        </div>
-      </section>
-
-      <!-- Segmented Share Bar + SVG Breakdown -->
-      <section class="bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden">
-        <!-- Card Header -->
-        <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h2 class="text-[15px] font-semibold text-slate-900 tracking-tight">Spend Allocation</h2>
-              <span id="allocActiveChip" class="hidden items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                <span id="allocActiveChipLabel"></span>
-                <button onclick="setCategoryFilter('ALL')" class="text-slate-400 hover:text-slate-800 ml-0.5 leading-none" title="Clear filter">✕</button>
-              </span>
-            </div>
-            <p class="text-xs text-slate-500 mt-0.5">Click any category to filter the ledger below. Hover to inspect exact allocation.</p>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <!-- Segmented View Toggle -->
-            <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/70" role="tablist" aria-label="Visualization mode">
-              <button type="button" data-viz="donut" onclick="setVizMode('donut')"
-                class="viz-toggle-btn px-2.5 py-1 text-xs font-medium rounded-md transition bg-white text-slate-900 shadow-xs">Donut</button>
-              <button type="button" data-viz="treemap" onclick="setVizMode('treemap')"
-                class="viz-toggle-btn px-2.5 py-1 text-xs font-medium rounded-md transition text-slate-500 hover:text-slate-800">Treemap</button>
-              <button type="button" data-viz="bars" onclick="setVizMode('bars')"
-                class="viz-toggle-btn px-2.5 py-1 text-xs font-medium rounded-md transition text-slate-500 hover:text-slate-800">Bars</button>
-            </div>
-            <button onclick="setCategoryFilter('ALL')" class="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition">All</button>
-          </div>
-        </div>
-
-        <!-- Card Body -->
-        <div class="p-5">
-          <!-- Mode: Donut (default) -->
-          <div id="viz-donut" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div class="lg:col-span-5 flex flex-col items-center justify-center py-2">
-              <div class="relative w-60 h-60 flex items-center justify-center">
-                <svg id="donutChart" viewBox="0 0 240 240" class="w-full h-full overflow-visible"></svg>
-                <div id="donutCenter" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6 transition-all duration-150">
-                  <span id="dcLabel" class="text-[11px] font-medium uppercase tracking-wider text-slate-400 truncate max-w-[140px]">Total Spent</span>
-                  <span id="dcAmount" class="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-0.5">₹0.00</span>
-                  <span id="dcMeta" class="text-[11px] font-medium text-slate-500 tabular-nums mt-0.5">0 categories</span>
-                </div>
-              </div>
-            </div>
-            <div class="lg:col-span-7">
-              <div id="allocRankedList" class="divide-y divide-slate-100/90 max-h-[310px] overflow-y-auto pr-1"></div>
-            </div>
-          </div>
-
-          <!-- Mode: Treemap / Stacked Proportional Allocation -->
-          <div id="viz-treemap" class="hidden space-y-4">
-            <div id="treemapBar" class="w-full h-14 rounded-xl overflow-hidden flex gap-1 bg-slate-50 p-1 border border-slate-200/70"></div>
-            <div id="treemapGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
-          </div>
-
-          <!-- Mode: Bars (Full-width Executive Breakdown) -->
-          <div id="viz-bars" class="hidden space-y-3">
-            <div id="categoryBars" class="space-y-3"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Filter & Toolbar -->
-      <section class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5">
-        <input id="mobileSearch" type="text" placeholder="Search transactions..."
-          class="lg:hidden flex-1 min-w-[180px] px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
-        <select id="filterCategory" onchange="setCategoryFilter(this.value)" class="px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700">
-          <option value="ALL">All Categories</option>
-        </select>
-        <select id="filterType" onchange="renderActiveTab()" class="px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700">
-          <option value="ALL">Debits &amp; Credits</option>
-          <option value="DEBIT">Debits Only</option>
-          <option value="CREDIT">Credits Only</option>
-        </select>
-        <input id="filterMinAmt" type="number" placeholder="Min ₹" oninput="renderActiveTab()" class="w-24 px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg tabular-nums" />
-        <input id="filterMaxAmt" type="number" placeholder="Max ₹" oninput="renderActiveTab()" class="w-24 px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg tabular-nums" />
-        <div class="ml-auto flex items-center gap-2">
-          <button onclick="openImportModal('paste')" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700">Paste Raw</button>
-          <button onclick="loadSampleStatement()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700">Load Sample</button>
-        </div>
-      </section>
-
-      <!-- TAB 1: Reconciler (Grouped by Google Pay Category) -->
-      <section id="tab-reconciler" class="space-y-3"></section>
-
-      <!-- TAB 2: Unique Custom Names Matrix -->
-      <section id="tab-unique-names" class="hidden bg-white border border-slate-200 rounded-2xl overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-slate-900">Group by Unique Custom Name</h2>
-            <p class="text-xs text-slate-500">Aggregated by your editable transaction labels. Reassigning a label moves all matching transactions and recalculates totals.</p>
-          </div>
-          <span id="uniqueNameCount" class="text-xs font-medium text-slate-500 tabular-nums">0 unique names</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
-                <th class="py-2.5 px-4">Custom Name</th>
-                <th class="py-2.5 px-4">Txns</th>
-                <th class="py-2.5 px-4">Share</th>
-                <th class="py-2.5 px-4 text-right">Total Spent</th>
-                <th class="py-2.5 px-4">Assigned GPay Category</th>
-              </tr>
-            </thead>
-            <tbody id="uniqueNamesBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TAB 3: Alerts & Recurring SIPs -->
-      <section id="tab-insights" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <h2 class="text-sm font-semibold text-slate-900">Anomaly &amp; Duplicate Detector</h2>
-          <p class="text-xs text-slate-500">Flags possible duplicate charges (same amount &amp; name) and unusually large debits (&gt;2× category median).</p>
-          <div id="anomalyList" class="space-y-2"></div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <h2 class="text-sm font-semibold text-slate-900">Recurring &amp; SIP Detector</h2>
-          <p class="text-xs text-slate-500">Highlights repeated merchants, subscriptions, and SIPs appearing across multiple dates.</p>
-          <div id="recurringList" class="space-y-2"></div>
-        </div>
-      </section>
-
-      <!-- TAB 4: Auto Rules -->
-      <section id="tab-rules" class="hidden bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-slate-900">Auto-Categorization Rules</h2>
-            <p class="text-xs text-slate-500">Saved when you move a transaction and click "Save Rule", or add one manually.</p>
-          </div>
-          <button onclick="applyRulesToAll()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-teal-600 text-white hover:bg-teal-700">Re-apply Rules Now</button>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <input id="newRulePattern" type="text" placeholder="Matching custom name or keyword (e.g. Swiggy)" class="flex-1 min-w-[200px] px-3 py-1.5 text-sm border border-slate-200 rounded-lg" />
-          <select id="newRuleCategory" class="px-3 py-1.5 text-sm border border-slate-200 rounded-lg"></select>
-          <button onclick="addRuleFromForm()" class="px-3.5 py-1.5 text-sm font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800">Add Rule</button>
-        </div>
-        <div id="rulesList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
-      </section>
-
-    </main>
-  </div>
-
-  <!-- Toast + Undo + Save Rule Banner -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] pointer-events-none flex flex-col gap-2"></div>
-
-  <!-- Import / Paste Modal -->
-  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-semibold text-slate-900">Import Bank Statement (CSV / TSV / Excel)</h3>
-          <p class="text-xs text-slate-500">Parsed locally in your browser. No data leaves your device.</p>
-        </div>
-        <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-700 text-lg font-semibold">✕</button>
-      </div>
-
-      <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-6 text-center transition cursor-pointer bg-slate-50/60"
-        onclick="document.getElementById('csvFileInput').click()">
-        <p class="text-sm font-medium text-slate-700">Drag &amp; drop a CSV, TSV, or Excel (.xls / .xlsx) file here</p>
-        <p class="text-xs text-slate-400 mt-1">Supports Date, Description/Narration, Custom Name, Debit, Credit, Category</p>
-        <input id="csvFileInput" type="file" accept=".csv,.tsv,.txt,.xls,.xlsx" class="hidden" onchange="handleFileSelect(event)" />
-      </div>
-        <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-700 text-lg font-semibold">✕</button>
-      </div>
-
-      <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-6 text-center transition cursor-pointer bg-slate-50/60"
-        onclick="document.getElementById('csvFileInput').click()">
-        <p class="text-sm font-medium text-slate-700">Drag &amp; drop a CSV/TSV file here, or click to browse</p>
-        <p class="text-xs text-slate-400 mt-1">Supports Date, Description/Narration, Custom Name, Debit, Credit, Category</p>
-        <input id="csvFileInput" type="file" accept=".csv,.tsv,.txt" class="hidden" onchange="handleFileSelect(event)" />
-      </div>
-
+<body>
+  <div class="container">
+    <header>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Or Paste Raw CSV / Statement Rows</label>
-        <textarea id="rawPasteInput" rows="5" placeholder="2026-12-01,UPI/SWIGGY/1234,Swiggy - Lunch,480,0,Food & Drinks"
-          class="w-full p-3 text-xs font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-teal-600"></textarea>
-        <div class="mt-2 flex justify-end gap-2">
-          <button onclick="prepareMappingFromPaste()" class="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800">Parse &amp; Map Columns</button>
-        </div>
+        <h1>PayTrack</h1>
+        <div class="sub">Top-down spend watchlist, date filters, manual entries &amp; CSV/Excel statement mapper</div>
       </div>
+      <div class="row">
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" />
+        <button class="secondary" id="resetDemoBtn" type="button">Load Sample Data</button>
+        <button class="danger" id="clearAllBtn" type="button">Clear All</button>
+      </div>
+    </header>
 
-      <!-- Column Mapper -->
-      <div id="columnMapperSection" class="hidden border-t border-slate-200 pt-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-600">Column Mapping</h4>
-          <span id="parsedRowCount" class="text-xs text-teal-700 font-medium tabular-nums">0 rows detected</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-          <div>
-            <label class="text-slate-500 block mb-1">Date</label>
-            <select id="mapDate" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-          <div>
-            <label class="text-slate-500 block mb-1">Description / Narration</label>
-            <select id="mapDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-          <div>
-            <label class="text-slate-500 block mb-1">Custom Name (Optional)</label>
-            <select id="mapName" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-          <div>
-            <label class="text-slate-500 block mb-1">Debit / Amount</label>
-            <select id="mapDebit" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-          <div>
-            <label class="text-slate-500 block mb-1">Credit (Optional)</label>
-            <select id="mapCredit" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-          <div>
-            <label class="text-slate-500 block mb-1">Category (Optional)</label>
-            <select id="mapCategory" class="w-full border border-slate-200 rounded-lg px-2 py-1.5"></select>
-          </div>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button onclick="closeImportModal()" class="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-600">Cancel</button>
-          <button onclick="confirmImportTransactions()" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-teal-600 text-white hover:bg-teal-700">Import &amp; Categorize</button>
-        </div>
-      </div>
-    </div>
-  </div>
+    <!-- 1. Top-down Watchlist -->
+    <section class="panel">
+      <h2>
+        <span>Watchlist (Top-Down Spend)</span>
+        <form id="watchlistForm" class="row" style="margin:0">
+          <input type="text" id="watchLabel" placeholder="Label (e.g. Snacks)" required style="width:150px" />
+          <input type="text" id="watchKeywords" placeholder="Keywords (e.g. swiggy, zomato)" required style="width:210px" />
+          <button type="submit">+ Pin Tracker</button>
+        </form>
+      </h2>
+      <div id="watchlistGrid" class="grid-4"></div>
+    </section>
 
-  <!-- Add Custom Category Modal -->
-  <div id="categoryModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-slate-900">Add Custom Category</h3>
-        <button onclick="closeCategoryModal()" class="text-slate-400 hover:text-slate-700">✕</button>
+    <!-- 2. Date Range Filter -->
+    <section class="panel">
+      <h2>Date Range Filter</h2>
+      <div class="row">
+        <label>From <input type="date" id="dateFrom" /></label>
+        <label>To <input type="date" id="dateTo" /></label>
+        <button class="secondary" type="button" data-preset="week">This Week</button>
+        <button class="secondary" type="button" data-preset="month">This Month</button>
+        <button class="secondary" type="button" data-preset="30d">Last 30 Days</button>
+        <button class="secondary" type="button" data-preset="all">All Time</button>
+        <span id="filterSummary" class="sub"></span>
       </div>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">Category Name</label>
-          <input id="customCategoryName" type="text" placeholder="e.g. Pet Care, Gifts" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+    </section>
+
+    <!-- 3. Manual Transaction Form + Column Mapper -->
+    <section class="grid-2">
+      <form id="txForm" class="panel">
+        <h2>Add Transaction</h2>
+        <div class="grid-2">
+          <label>Amount <input type="number" id="txAmount" step="0.01" min="0.01" placeholder="250" required /></label>
+          <label>Date <input type="date" id="txDate" required /></label>
+          <label>Category
+            <select id="txCategory">
+              <option>Snacks</option>
+              <option>Dinner</option>
+              <option>Protein</option>
+              <option>Food Delivery</option>
+              <option>Groceries</option>
+              <option>Bills &amp; Rent</option>
+              <option>Transport</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label>Type
+            <select id="txType">
+              <option value="debit">Expense (Debit)</option>
+              <option value="credit">Income (Credit)</option>
+            </select>
+          </label>
         </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">Color</label>
-          <input id="customCategoryColor" type="color" value="#6366f1" class="w-14 h-9 border border-slate-200 rounded-lg cursor-pointer" />
+        <label style="margin-top:10px">Description <input type="text" id="txDesc" placeholder="e.g. Swiggy bowl or Whey protein" required /></label>
+        <div class="row" style="margin-top:12px">
+          <button type="submit">Add Entry</button>
+          <span id="txStatus" class="status"></span>
+        </div>
+      </form>
+
+      <div class="panel">
+        <h2>Statement Import &amp; Column Mapping</h2>
+        <div class="sub">Skips decorative header lines (like <code>****</code>) and lets you map Date, Narration, Withdrawal, and Deposit columns.</div>
+        <div id="mapperBox" class="mapper">
+          <div class="grid-2">
+            <label>Date Column <select id="mapDate"></select></label>
+            <label>Description / Narration <select id="mapDesc"></select></label>
+            <label>Withdrawal / Debit <select id="mapDebit"></select></label>
+            <label>Deposit / Credit (optional) <select id="mapCredit"></select></label>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button type="button" id="applyMapBtn">Import Mapped Rows</button>
+            <span id="mapStatus" class="status"></span>
+          </div>
         </div>
       </div>
-      <div class="flex justify-end gap-2">
-        <button onclick="closeCategoryModal()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200">Cancel</button>
-        <button onclick="saveCustomCategory()" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-teal-600 text-white hover:bg-teal-700">Create</button>
+    </section>
+
+    <!-- 4. Spend Allocation -->
+    <section class="panel">
+      <h2>
+        <span>Spend Allocation</span>
+        <span id="totalSpendLabel" class="pill">Total Spend: 0.00</span>
+      </h2>
+      <div id="categoryBars" class="bars"></div>
+    </section>
+
+    <!-- 5. Transactions Table -->
+    <section class="panel">
+      <h2>
+        <span>Transactions</span>
+        <input type="text" id="searchBox" placeholder="Search narration or category..." style="width:240px" />
+      </h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Type</th>
+              <th class="num">Amount</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody"></tbody>
+        </table>
       </div>
-    </div>
+    </section>
   </div>
 
   <script>
-    // =========================================================================
-    // 1. State, Defaults & LocalStorage Persistence
-    // =========================================================================
-    const STORAGE_KEY = 'paytrack_reconciler_v1';
-
-    const DEFAULT_CATEGORIES = [
-      { id: 'Food & Drinks', color: '#ea580c', icon: '🍽️' },
-      { id: 'Shopping', color: '#2563eb', icon: '🛍️' },
-      { id: 'Bills & Utilities', color: '#ca8a04', icon: '⚡' },
-      { id: 'Travel & Transport', color: '#0891b2', icon: '🚕' },
-      { id: 'Transfer & P2P', color: '#7c3aed', icon: '↔️' },
-      { id: 'Health & Wellness', color: '#059669', icon: '🩺' },
-      { id: 'Entertainment', color: '#db2777', icon: '🎬' },
-      { id: 'Cash & ATM', color: '#475569', icon: '🏧' },
-      { id: 'Investments & SIPs', color: '#0d9488', icon: '📈' },
-      { id: 'Housing & Rent', color: '#4f46e5', icon: '🏠' },
-      { id: 'Uncategorized', color: '#94a3b8', icon: '❓' }
+    const STORAGE_KEY = 'paytrack_v1';
+    const DEFAULT_WATCHLIST = [
+      { id: 'w-swiggy', label: 'Swiggy', keywords: ['swiggy'] },
+      { id: 'w-zomato', label: 'Zomato', keywords: ['zomato'] },
+      { id: 'w-protein', label: 'Protein', keywords: ['protein', 'whey', 'creatine'] },
+      { id: 'w-dinner', label: 'Dinner', keywords: ['dinner', 'restaurant', 'cafe'] }
+    ];
+    const SAMPLE_TX = [
+      { id: '1', date: '2026-12-24', desc: 'Swiggy Instamart Snacks', category: 'Snacks', type: 'debit', amount: 340 },
+      { id: '2', date: '2026-12-23', desc: 'Swiggy Dinner Bowl', category: 'Dinner', type: 'debit', amount: 520 },
+      { id: '3', date: '2026-12-20', desc: 'Whey Protein Isolate 1kg', category: 'Protein', type: 'debit', amount: 2499 },
+      { id: '4', date: '2026-12-18', desc: 'Zomato Late Night Order', category: 'Food Delivery', type: 'debit', amount: 410 },
+      { id: '5', date: '2026-12-10', desc: 'High Protein Milk & Oats', category: 'Groceries', type: 'debit', amount: 860 }
     ];
 
-    const SAMPLE_TRANSACTIONS = [
-      { id: 't1', date: '2026-12-01', narration: 'UPI/SWIGGY/992101', customName: 'Swiggy - Lunch', debit: 480, credit: 0, category: 'Food & Drinks' },
-      { id: 't2', date: '2026-12-01', narration: 'UPI/ZOMATO/441022', customName: 'Zomato - Dinner', debit: 1850, credit: 0, category: 'Food & Drinks' },
-      { id: 't3', date: '2026-12-02', narration: 'ACH/ZERODHA/SIP01', customName: 'Zerodha SIP', debit: 10000, credit: 0, category: 'Investments & SIPs' },
-      { id: 't4', date: '2026-12-03', narration: 'UPI/BESCOM-TNEB/7721', customName: 'Electricity Bill', debit: 2340, credit: 0, category: 'Bills & Utilities' },
-      { id: 't5', date: '2026-12-04', narration: 'UPI/UBER-IND/55190', customName: 'Uber Airport Ride', debit: 920, credit: 0, category: 'Travel & Transport' },
-      { id: 't6', date: '2026-12-05', narration: 'UPI/AMAZON-IN/88120', customName: 'Amazon Desk Lamp', debit: 1699, credit: 0, category: 'Shopping' },
-      { id: 't7', date: '2026-12-05', narration: 'NEFT/RENT-OWNER/11', customName: 'Apartment Rent', debit: 24000, credit: 0, category: 'Housing & Rent' },
-      { id: 't8', date: '2026-12-06', narration: 'UPI/STARBUCKS/3310', customName: 'Starbucks Coffee', debit: 390, credit: 0, category: 'Food & Drinks' },
-      { id: 't9', date: '2026-12-07', narration: 'UPI/APOLLO-PH/6612', customName: 'Apollo Pharmacy', debit: 760, credit: 0, category: 'Health & Wellness' },
-      { id: 't10', date: '2026-12-08', narration: 'UPI/PVR-INOX/2219', customName: 'PVR Movie Tickets', debit: 1120, credit: 0, category: 'Entertainment' },
-      { id: 't11', date: '2026-12-09', narration: 'UPI/RAVI-K/9012', customName: 'Ravi - Dinner Split', debit: 1500, credit: 0, category: 'Transfer & P2P' },
-      { id: 't12', date: '2026-12-10', narration: 'ATM/WDR/MADIPAKKAM', customName: 'ATM Cash Withdrawal', debit: 5000, credit: 0, category: 'Cash & ATM' },
-      { id: 't13', date: '2026-12-12', narration: 'UPI/ZOMATO/441099', customName: 'Zomato - Dinner', debit: 1850, credit: 0, category: 'Food & Drinks' },
-      { id: 't14', date: '2026-12-15', narration: 'UPI/NETFLIX/0091', customName: 'Netflix Monthly', debit: 649, credit: 0, category: 'Entertainment' },
-      { id: 't15', date: '2026-12-18', narration: 'UPI/UNKNOWN-8821', customName: 'Terrace Netting', debit: 6400, credit: 0, category: 'Uncategorized' },
-      { id: 't16', date: '2026-12-20', narration: 'IMPS/EMPLOYER/DEC', customName: 'Salary Credit', debit: 0, credit: 95000, category: 'Transfer & P2P' }
-    ];
-
-    let state = {
-      categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
-      transactions: JSON.parse(JSON.stringify(SAMPLE_TRANSACTIONS)),
-      rules: [
-        { id: 'r1', pattern: 'swiggy', category: 'Food & Drinks' },
-        { id: 'r2', pattern: 'zomato', category: 'Food & Drinks' },
-        { id: 'r3', pattern: 'zerodha', category: 'Investments & SIPs' },
-        { id: 'r4', pattern: 'netflix', category: 'Entertainment' }
-      ],
-      activeTab: 'reconciler',
-      selectedCategory: 'ALL',
-      vizMode: 'donut',
-      hoveredCategory: null,
-      collapsedGroups: {},
-      lastUndo: null
-    };
-
-    let pendingParsedRows = [];
-    let pendingHeaders = [];
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          categories: state.categories,
-          transactions: state.transactions,
-          rules: state.rules,
-          collapsedGroups: state.collapsedGroups
-        }));
-      } catch (err) {
-        console.warn('Could not save to localStorage:', err);
-      }
-    }
+    let state = loadState();
+    let parsedSheet = { headers: [], rows: [] };
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.categories) && parsed.categories.length) state.categories = parsed.categories;
-        if (Array.isArray(parsed.transactions)) state.transactions = parsed.transactions;
-        if (Array.isArray(parsed.rules)) state.rules = parsed.rules;
-        if (parsed.collapsedGroups && typeof parsed.collapsedGroups === 'object') state.collapsedGroups = parsed.collapsedGroups;
-      } catch (err) {
-        console.warn('Failed to parse saved state:', err);
-      }
-    }
-
-    function formatINR(num) {
-      const n = Number(num) || 0;
-      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    function getCategoryMeta(catId) {
-      return state.categories.find(c => c.id === catId) || { id: catId, color: '#94a3b8', icon: '📁' };
-    }
-
-    // =========================================================================
-    // 2. Filtering & Recalculation Engine
-    // =========================================================================
-    function getSearchQuery() {
-      const g = document.getElementById('globalSearch')?.value || '';
-      const m = document.getElementById('mobileSearch')?.value || '';
-      return (g || m).trim().toLowerCase();
-    }
-
-    function getFilteredTransactions() {
-      const q = getSearchQuery();
-      const type = document.getElementById('filterType')?.value || 'ALL';
-      const minAmt = parseFloat(document.getElementById('filterMinAmt')?.value);
-      const maxAmt = parseFloat(document.getElementById('filterMaxAmt')?.value);
-
-      return state.transactions.filter(t => {
-        const amt = t.debit > 0 ? t.debit : t.credit;
-        if (type === 'DEBIT' && !(t.debit > 0)) return false;
-        if (type === 'CREDIT' && !(t.credit > 0)) return false;
-        if (!Number.isNaN(minAmt) && amt < minAmt) return false;
-        if (!Number.isNaN(maxAmt) && amt > maxAmt) return false;
-        if (q) {
-          const hay = `${t.customName || ''} ${t.narration || ''} ${t.category || ''} ${t.date || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (raw && Array.isArray(raw.transactions)) {
+          return {
+            transactions: raw.transactions,
+            watchlist: Array.isArray(raw.watchlist) && raw.watchlist.length ? raw.watchlist : DEFAULT_WATCHLIST,
+            mapping: raw.mapping || {}
+          };
         }
+      } catch (_) {}
+      return { transactions: SAMPLE_TX, watchlist: DEFAULT_WATCHLIST, mapping: {} };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function guessCategory(desc, fallback = 'Other') {
+      const s = String(desc || '').toLowerCase();
+      if (/protein|whey|casein|creatine/.test(s)) return 'Protein';
+      if (/swiggy|zomato|blinkit|zepto|ubereats/.test(s)) return 'Food Delivery';
+      if (/snack|chips|biscuit|bakery|coffee|tea/.test(s)) return 'Snacks';
+      if (/dinner|supper|restaurant|bistro|dine/.test(s)) return 'Dinner';
+      if (/milk|oats|grocery|supermarket|mart/.test(s)) return 'Groceries';
+      if (/rent|electric|water|wifi|broadband|bill/.test(s)) return 'Bills & Rent';
+      if (/uber|ola|metro|fuel|petrol|rapido/.test(s)) return 'Transport';
+      return fallback;
+    }
+
+    function toIsoDate(val) {
+      if (!val) return '';
+      if (val instanceof Date && !isNaN(val)) return val.toISOString().slice(0, 10);
+      const str = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+      const m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      if (m) {
+        const y = m[3].length === 2 ? '20' + m[3] : m[3];
+        return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      }
+      const d = new Date(str);
+      return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+    }
+
+    function parseNum(val) {
+      if (typeof val === 'number') return isFinite(val) ? val : 0;
+      const n = parseFloat(String(val || '').replace(/[^0-9.-]/g, ''));
+      return isFinite(n) ? n : 0;
+    }
+
+    function getFilteredTx() {
+      const from = document.getElementById('dateFrom').value;
+      const to = document.getElementById('dateTo').value;
+      const q = document.getElementById('searchBox').value.trim().toLowerCase();
+      return state.transactions.filter(t => {
+        if (from && t.date < from) return false;
+        if (to && t.date > to) return false;
+        if (q && !`${t.desc} ${t.category}`.toLowerCase().includes(q)) return false;
         return true;
       });
     }
 
-    function computeGroupTotals(txns) {
-      const map = {};
-      state.categories.forEach(c => {
-        map[c.id] = { id: c.id, color: c.color, icon: c.icon, totalDebit: 0, totalCredit: 0, count: 0, txns: [] };
-      });
-      txns.forEach(t => {
-        const cat = map[t.category] ? t.category : 'Uncategorized';
-        if (!map[cat]) map[cat] = { id: cat, color: '#94a3b8', icon: '📁', totalDebit: 0, totalCredit: 0, count: 0, txns: [] };
-        map[cat].totalDebit += Number(t.debit) || 0;
-        map[cat].totalCredit += Number(t.credit) || 0;
-        map[cat].count += 1;
-        map[cat].txns.push(t);
-      });
-      return map;
-    }
+    function render() {
+      const filtered = getFilteredTx();
+      const debits = filtered.filter(t => t.type === 'debit');
+      const totalDebit = debits.reduce((sum, t) => sum + t.amount, 0);
 
-    function recalculateAndRender() {
-      saveState();
-      const allTxns = state.transactions;
-      const filtered = getFilteredTransactions();
-      const groupMap = computeGroupTotals(allTxns);
+      // Filter summary
+      const from = document.getElementById('dateFrom').value || 'start';
+      const to = document.getElementById('dateTo').value || 'now';
+      document.getElementById('filterSummary').textContent =
+        `Showing ${filtered.length} entries (${from} → ${to})`;
 
-      const totalSpent = allTxns.reduce((s, t) => s + (Number(t.debit) || 0), 0);
-      const totalCredits = allTxns.reduce((s, t) => s + (Number(t.credit) || 0), 0);
-      const uncatCount = allTxns.filter(t => t.category === 'Uncategorized' || !t.category).length;
-      const catCount = allTxns.length - uncatCount;
-      const ratioPct = allTxns.length ? Math.round((catCount / allTxns.length) * 100) : 0;
-
-      const sortedGroups = Object.values(groupMap).sort((a, b) => b.totalDebit - a.totalDebit);
-      const topGroup = sortedGroups.find(g => g.totalDebit > 0);
-
-      // KPIs
-      document.getElementById('kpiTotalSpent').textContent = formatINR(totalSpent);
-      document.getElementById('kpiCredits').textContent = `Credits: ${formatINR(totalCredits)}`;
-      document.getElementById('kpiCategorized').textContent = `${catCount} / ${allTxns.length}`;
-      document.getElementById('kpiProgressBar').style.width = `${ratioPct}%`;
-      document.getElementById('kpiUncategorized').textContent = String(uncatCount);
-      document.getElementById('kpiTopGroup').textContent = topGroup ? `${topGroup.icon} ${topGroup.id}` : '—';
-      document.getElementById('kpiTopGroupAmt').textContent = topGroup ? formatINR(topGroup.totalDebit) : '₹0.00';
-
-      // Active filter chip inside Spend Allocation header
-      const chip = document.getElementById('allocActiveChip');
-      const chipLabel = document.getElementById('allocActiveChipLabel');
-      if (state.selectedCategory && state.selectedCategory !== 'ALL') {
-        chip.classList.remove('hidden');
-        chip.classList.add('inline-flex');
-        chipLabel.textContent = `Filtered: ${state.selectedCategory}`;
-      } else {
-        chip.classList.add('hidden');
-        chip.classList.remove('inline-flex');
-      }
-
-      // Render executive Spend Allocation views (Donut, Treemap, Bars)
-      renderDonutAndBars(sortedGroups, totalSpent);
-
-      // Sidebar & Dropdowns
-      renderCategoryControls(groupMap);
-
-      // Insights & Rules Badges
-      const anomalies = detectAnomalies(allTxns);
-      const recurring = detectRecurring(allTxns);
-      document.getElementById('alertBadge').textContent = String(anomalies.length + recurring.length);
-      document.getElementById('ruleBadge').textContent = String(state.rules.length);
-
-      // Active Tab
-      renderActiveTab(filtered, groupMap, totalSpent, anomalies, recurring);
-    }
-
-    function setVizMode(mode) {
-      state.vizMode = mode;
-      document.querySelectorAll('.viz-toggle-btn').forEach(btn => {
-        const active = btn.dataset.viz === mode;
-        btn.className = `viz-toggle-btn px-2.5 py-1 text-xs font-medium rounded-md transition ${
-          active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-        }`;
-      });
-      ['donut', 'treemap', 'bars'].forEach(m => {
-        document.getElementById(`viz-${m}`).classList.toggle('hidden', m !== mode);
-      });
-    }
-
-    function setHoveredCategory(catId, groups, totalSpent) {
-      state.hoveredCategory = catId;
-      const target = catId ? groups.find(g => g.id === catId) : null;
-      const activeCats = groups.filter(g => g.totalDebit > 0);
-
-      // Update center readout
-      const dcLabel = document.getElementById('dcLabel');
-      const dcAmount = document.getElementById('dcAmount');
-      const dcMeta = document.getElementById('dcMeta');
-      if (dcLabel && dcAmount && dcMeta) {
-        if (target) {
-          const pct = totalSpent > 0 ? (target.totalDebit / totalSpent) * 100 : 0;
-          dcLabel.textContent = target.id;
-          dcAmount.textContent = formatINR(target.totalDebit);
-          dcMeta.textContent = `${pct.toFixed(1)}% · ${target.count} txn${target.count === 1 ? '' : 's'}`;
-        } else {
-          dcLabel.textContent = 'Total Spent';
-          dcAmount.textContent = formatINR(totalSpent);
-          dcMeta.textContent = `${activeCats.length} active ${activeCats.length === 1 ? 'group' : 'groups'}`;
-        }
-      }
-
-      // Highlight donut slice & dim others
-      document.querySelectorAll('#donutChart .donut-slice').forEach(el => {
-        const id = el.dataset.catId;
-        const isMatch = !catId || id === catId;
-        el.style.opacity = isMatch ? '1' : '0.24';
-        el.style.strokeWidth = catId && id === catId ? '22' : '18';
-      });
-
-      // Highlight ranked row
-      document.querySelectorAll('#allocRankedList .alloc-row').forEach(el => {
-        const id = el.dataset.catId;
-        el.classList.toggle('bg-slate-50', !!catId && id === catId);
-        el.style.opacity = !catId || id === catId ? '1' : '0.55';
-      });
-    }
-
-    function renderDonutAndBars(sortedGroups, totalSpent) {
-      window._lastSortedGroups = sortedGroups;
-      window._lastTotalSpent = totalSpent;
-      const activeGroups = sortedGroups.filter(g => g.totalDebit > 0);
-
-      // 1. Thin-stroke Interactive SVG Donut with subtle gaps & rounded caps
-      const svg = document.getElementById('donutChart');
-      const cx = 120, cy = 120, r = 92, circ = 2 * Math.PI * r;
-      const gap = activeGroups.length > 1 ? 6 : 0;
-      let offset = 0;
-
-      const slices = activeGroups.map(g => {
-        const frac = totalSpent > 0 ? g.totalDebit / totalSpent : 0;
-        const segLen = Math.max(2, frac * circ - gap);
-        const isSelected = state.selectedCategory === g.id;
-        const safeId = escapeAttr(g.id);
-        const circle = `<circle class="donut-slice cursor-pointer transition-all duration-200"
-          data-cat-id="${safeId}"
-          cx="${cx}" cy="${cy}" r="${r}" fill="none"
-          stroke="${g.color}" stroke-width="${isSelected ? 22 : 18}" stroke-linecap="round"
-          stroke-dasharray="${segLen} ${circ}" stroke-dashoffset="${-offset}"
-          transform="rotate(-90 ${cx} ${cy})"
-          onmouseenter="setHoveredCategory('${safeId}', window._lastSortedGroups, window._lastTotalSpent)"
-          onmouseleave="setHoveredCategory(null, window._lastSortedGroups, window._lastTotalSpent)"
-          onclick="setCategoryFilter('${safeId}')">
-          <title>${escapeHtml(g.id)}: ${formatINR(g.totalDebit)} (${(frac * 100).toFixed(1)}%)</title>
-        </circle>`;
-        offset += frac * circ;
-        return circle;
-      });
-
-      svg.innerHTML = `
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="18"></circle>
-        ${slices.join('')}
-      `;
-
-      // Default center readout
-      setHoveredCategory(
-        state.selectedCategory !== 'ALL' ? state.selectedCategory : null,
-        sortedGroups,
-        totalSpent
-      );
-
-      // 2. Ranked Breakdown List (right side of Donut)
-      const rankedEl = document.getElementById('allocRankedList');
-      rankedEl.innerHTML = activeGroups.length ? activeGroups.map(g => {
-        const pct = totalSpent > 0 ? (g.totalDebit / totalSpent) * 100 : 0;
-        const safeId = escapeAttr(g.id);
-        const isSelected = state.selectedCategory === g.id;
+      // Watchlist cards
+      const watchGrid = document.getElementById('watchlistGrid');
+      watchGrid.innerHTML = state.watchlist.map(w => {
+        const matches = debits.filter(t =>
+          w.keywords.some(k => `${t.desc} ${t.category}`.toLowerCase().includes(k.toLowerCase()))
+        );
+        const sum = matches.reduce((a, b) => a + b.amount, 0);
         return `
-          <div class="alloc-row group flex flex-col gap-1.5 py-2.5 px-2.5 rounded-xl cursor-pointer transition-all duration-150 ${isSelected ? 'bg-slate-50 ring-1 ring-slate-200' : 'hover:bg-slate-50/80'}"
-            data-cat-id="${safeId}"
-            onmouseenter="setHoveredCategory('${safeId}', window._lastSortedGroups, window._lastTotalSpent)"
-            onmouseleave="setHoveredCategory(null, window._lastSortedGroups, window._lastTotalSpent)"
-            onclick="setCategoryFilter('${safeId}')">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${g.color}"></span>
-                <span class="text-sm font-medium text-slate-800 truncate">${escapeHtml(g.id)}</span>
-                <span class="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 text-slate-500 tabular-nums shrink-0">${g.count} ${g.count === 1 ? 'txn' : 'txns'}</span>
-              </div>
-              <div class="flex items-center gap-3 shrink-0 tabular-nums">
-                <span class="text-sm font-semibold text-slate-900">${formatINR(g.totalDebit)}</span>
-                <span class="text-xs font-medium text-slate-500 w-11 text-right">${pct.toFixed(1)}%</span>
-              </div>
+          <div class="kpi">
+            <div class="row" style="justify-content:space-between">
+              <span class="title">${escapeHtml(w.label)}</span>
+              <button class="secondary" style="padding:2px 7px;font-size:0.75rem" onclick="removeWatch('${w.id}')">×</button>
             </div>
-            <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%;background:${g.color}"></div>
-            </div>
+            <div class="val">${sum.toFixed(2)}</div>
+            <div class="meta">${matches.length} tx · ${escapeHtml(w.keywords.join(', '))}</div>
           </div>
-        `;
-      }).join('') : '<p class="text-xs text-slate-400 py-8 text-center">No debit transactions to visualize yet.</p>';
-
-      // 3. Treemap / Stacked Proportional Allocation Mode
-      const treemapBar = document.getElementById('treemapBar');
-      const treemapGrid = document.getElementById('treemapGrid');
-      treemapBar.innerHTML = activeGroups.map(g => {
-        const pct = totalSpent > 0 ? (g.totalDebit / totalSpent) * 100 : 0;
-        const safeId = escapeAttr(g.id);
-        return `<button onclick="setCategoryFilter('${safeId}')"
-          class="h-full rounded-lg transition-all duration-200 hover:opacity-85 cursor-pointer relative group"
-          style="width:${pct}%;background:${g.color}"
-          title="${escapeHtml(g.id)}: ${formatINR(g.totalDebit)} (${pct.toFixed(1)}%)">
-        </button>`;
-      }).join('');
-
-      treemapGrid.innerHTML = activeGroups.map(g => {
-        const pct = totalSpent > 0 ? (g.totalDebit / totalSpent) * 100 : 0;
-        const safeId = escapeAttr(g.id);
-        return `
-          <button onclick="setCategoryFilter('${safeId}')"
-            class="text-left p-3 rounded-xl border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70 transition flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-3 h-3 rounded-md shrink-0" style="background:${g.color}"></span>
-              <div class="min-w-0">
-                <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(g.id)}</div>
-                <div class="text-[11px] text-slate-500 tabular-nums">${g.count} txns · ${pct.toFixed(1)}%</div>
-              </div>
-            </div>
-            <div class="text-xs font-bold text-slate-900 tabular-nums shrink-0">${formatINR(g.totalDebit)}</div>
-          </button>
         `;
       }).join('');
 
-      // 4. Full-width Bars Mode
-      const barsEl = document.getElementById('categoryBars');
-      barsEl.innerHTML = activeGroups.length ? activeGroups.map(g => {
-        const pct = totalSpent > 0 ? (g.totalDebit / totalSpent) * 100 : 0;
-        const safeId = escapeAttr(g.id);
-        return `
-          <div onclick="setCategoryFilter('${safeId}')" class="space-y-1.5 cursor-pointer p-2 rounded-xl hover:bg-slate-50 transition">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-medium text-slate-800 flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full" style="background:${g.color}"></span>
-                ${escapeHtml(g.id)}
-                <span class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] tabular-nums">${g.count} txns</span>
-              </span>
-              <span class="font-semibold text-slate-900 tabular-nums">${formatINR(g.totalDebit)} <span class="text-slate-400 font-normal ml-1">${pct.toFixed(1)}%</span></span>
-            </div>
-            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%;background:${g.color}"></div>
-            </div>
-          </div>
-        `;
-      }).join('') : '<p class="text-xs text-slate-400 py-4 text-center">No debit transactions to visualize yet.</p>';
-    }
-
-    function renderCategoryControls(groupMap) {
-      const sidebar = document.getElementById('sidebarCategoryList');
-      const filterSel = document.getElementById('filterCategory');
-      const ruleSel = document.getElementById('newRuleCategory');
-
-      const prevFilter = state.selectedCategory;
-      filterSel.innerHTML = `<option value="ALL">All Categories</option>` + state.categories.map(c =>
-        `<option value="${escapeAttr(c.id)}" ${prevFilter === c.id ? 'selected' : ''}>${c.icon} ${escapeHtml(c.id)}</option>`
-      ).join('');
-
-      ruleSel.innerHTML = state.categories.filter(c => c.id !== 'Uncategorized').map(c =>
-        `<option value="${escapeAttr(c.id)}">${c.icon} ${escapeHtml(c.id)}</option>`
-      ).join('');
-
-      sidebar.innerHTML = state.categories.map(c => {
-        const g = groupMap[c.id] || { totalDebit: 0, count: 0 };
-        const active = state.selectedCategory === c.id;
-        return `
-          <button onclick="setCategoryFilter('${escapeAttr(c.id)}')"
-            class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition ${active ? 'bg-teal-50 text-teal-800 font-semibold' : 'text-slate-600 hover:bg-slate-50'}">
-            <span class="flex items-center gap-2 truncate">
-              <span class="w-2 h-2 rounded-full shrink-0" style="background:${c.color}"></span>
-              <span class="truncate">${c.id}</span>
-            </span>
-            <span class="tabular-nums text-slate-500 ml-2">${g.count}</span>
-          </button>
-        `;
-      }).join('');
-    }
-
-    // =========================================================================
-    // 3. Tabs & Rendering
-    // =========================================================================
-    function switchTab(tab) {
-      state.activeTab = tab;
-      document.querySelectorAll('.nav-tab').forEach(btn => {
-        const isActive = btn.dataset.tab === tab;
-        btn.className = `nav-tab flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
-          isActive ? 'bg-teal-50 text-teal-700' : 'text-slate-600 hover:bg-slate-50'
-        }`;
-      });
-      ['reconciler', 'unique-names', 'insights', 'rules'].forEach(id => {
-        document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
-      });
-      recalculateAndRender();
-    }
-
-    function setCategoryFilter(catId) {
-      state.selectedCategory = catId;
-      recalculateAndRender();
-    }
-
-    function renderActiveTab(filteredTxns, groupMap, totalSpent, anomalies, recurring) {
-      if (!filteredTxns) filteredTxns = getFilteredTransactions();
-      if (!groupMap) groupMap = computeGroupTotals(state.transactions);
-      if (totalSpent === undefined) totalSpent = state.transactions.reduce((s, t) => s + (Number(t.debit) || 0), 0);
-      if (!anomalies) anomalies = detectAnomalies(state.transactions);
-      if (!recurring) recurring = detectRecurring(state.transactions);
-
-      if (state.activeTab === 'reconciler') {
-        renderReconcilerTab(filteredTxns, groupMap, totalSpent);
-      } else if (state.activeTab === 'unique-names') {
-        renderUniqueNamesTab(filteredTxns, totalSpent);
-      } else if (state.activeTab === 'insights') {
-        renderInsightsTab(anomalies, recurring);
-      } else if (state.activeTab === 'rules') {
-        renderRulesTab();
-      }
-    }
-
-    function renderReconcilerTab(filteredTxns, groupMap, totalSpent) {
-      const container = document.getElementById('tab-reconciler');
-      const categoriesToShow = state.selectedCategory === 'ALL'
-        ? state.categories
-        : state.categories.filter(c => c.id === state.selectedCategory);
-
-      container.innerHTML = categoriesToShow.map(cat => {
-        const txnsInCat = filteredTxns.filter(t => (t.category || 'Uncategorized') === cat.id);
-        const groupInfo = groupMap[cat.id] || { totalDebit: 0, count: 0 };
-        const pct = totalSpent > 0 ? (groupInfo.totalDebit / totalSpent) * 100 : 0;
-        const collapsed = !!state.collapsedGroups[cat.id];
-
-        return `
-          <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden transition"
-            data-drop-category="${escapeAttr(cat.id)}"
-            ondragover="handleDragOver(event)"
-            ondragleave="handleDragLeave(event)"
-            ondrop="handleDrop(event, '${escapeAttr(cat.id)}')">
-            <div class="px-4 py-3 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 cursor-pointer"
-              onclick="toggleGroupCollapse('${escapeAttr(cat.id)}')">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-3 h-3 rounded-full shrink-0" style="background:${cat.color}"></span>
-                <span class="font-semibold text-sm text-slate-900 truncate">${cat.icon} ${escapeHtml(cat.id)}</span>
-                <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-white border border-slate-200 text-slate-600 tabular-nums">
-                  ${txnsInCat.length} shown / ${groupInfo.count} total
-                </span>
-              </div>
-              <div class="flex items-center gap-3 tabular-nums">
-                <span class="text-xs text-slate-400 hidden sm:inline">${pct.toFixed(1)}% of spend</span>
-                <span class="text-sm font-bold text-slate-900">${formatINR(groupInfo.totalDebit)}</span>
-                <span class="text-slate-400 text-xs">${collapsed ? '▸' : '▾'}</span>
-              </div>
-            </div>
-
-            <div class="${collapsed ? 'hidden' : ''} divide-y divide-slate-100">
-              ${txnsInCat.length ? txnsInCat.map(t => renderTransactionRow(t)).join('') :
-                `<div class="px-4 py-5 text-center text-xs text-slate-400">Drop a transaction here to move it into ${escapeHtml(cat.id)}</div>`
-              }
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderTransactionRow(t) {
-      const isCredit = (Number(t.credit) || 0) > 0 && !(Number(t.debit) > 0);
-      const amtText = isCredit ? `+${formatINR(t.credit)}` : formatINR(t.debit);
-      const amtColor = isCredit ? 'text-emerald-600' : 'text-slate-900';
-
-      const optionsHtml = state.categories.map(c =>
-        `<option value="${escapeAttr(c.id)}" ${t.category === c.id ? 'selected' : ''}>${escapeHtml(c.id)}</option>`
-      ).join('');
-
-      return `
-        <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 transition"
-          draggable="true"
-          ondragstart="handleDragStart(event, '${t.id}')"
-          ondragend="handleDragEnd(event)">
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xs text-slate-400 tabular-nums">${escapeHtml(t.date || '')}</span>
-              <input type="text" value="${escapeAttr(t.customName || '')}"
-                onchange="updateCustomName('${t.id}', this.value)"
-                placeholder="Add custom name..."
-                class="text-sm font-medium text-slate-900 bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-teal-600 rounded-md px-1.5 py-0.5 -ml-1.5 focus:outline-none transition min-w-[160px]" />
-            </div>
-            <p class="text-[11px] font-mono text-slate-400 truncate">${escapeHtml(t.narration || '')}</p>
-          </div>
-
-          <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-            <span class="text-sm font-semibold tabular-nums ${amtColor}">${amtText}</span>
-            <select aria-label="Move category" onchange="moveTransaction('${t.id}', this.value)"
-              class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 hover:border-slate-300 focus:outline-none focus:border-teal-600 cursor-pointer">
-              ${optionsHtml}
-            </select>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderUniqueNamesTab(filteredTxns, totalSpent) {
-      const map = {};
-      filteredTxns.forEach(t => {
-        const key = (t.customName || t.narration || 'Unnamed').trim();
-        if (!map[key]) map[key] = { name: key, count: 0, totalDebit: 0, categories: {} };
-        map[key].count += 1;
-        map[key].totalDebit += Number(t.debit) || 0;
-        const cat = t.category || 'Uncategorized';
-        map[key].categories[cat] = (map[key].categories[cat] || 0) + 1;
-      });
-
-      const rows = Object.values(map).sort((a, b) => b.totalDebit - a.totalDebit);
-      document.getElementById('uniqueNameCount').textContent = `${rows.length} unique names`;
-
-      const tbody = document.getElementById('uniqueNamesBody');
-      tbody.innerHTML = rows.map(r => {
-        const primaryCat = Object.entries(r.categories).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Uncategorized';
-        const pct = totalSpent > 0 ? (r.totalDebit / totalSpent) * 100 : 0;
-        const opts = state.categories.map(c =>
-          `<option value="${escapeAttr(c.id)}" ${primaryCat === c.id ? 'selected' : ''}>${escapeHtml(c.id)}</option>`
-        ).join('');
-        return `
-          <tr class="hover:bg-slate-50/70">
-            <td class="py-2.5 px-4 font-medium text-slate-900">${escapeHtml(r.name)}</td>
-            <td class="py-2.5 px-4 tabular-nums text-slate-600">${r.count}</td>
-            <td class="py-2.5 px-4 tabular-nums text-slate-500">${pct.toFixed(1)}%</td>
-            <td class="py-2.5 px-4 text-right font-semibold tabular-nums text-slate-900">${formatINR(r.totalDebit)}</td>
-            <td class="py-2.5 px-4">
-              <select onchange="moveAllByCustomName('${escapeAttr(r.name)}', this.value)"
-                class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700">
-                ${opts}
-              </select>
-            </td>
-          </tr>
-        `;
-      }).join('') || `<tr><td colspan="5" class="py-6 text-center text-slate-400">No matching transactions.</td></tr>`;
-    }
-
-    // =========================================================================
-    // 4. Moving, Inline Editing, Undo & Save Rule
-    // =========================================================================
-    function toggleGroupCollapse(catId) {
-      state.collapsedGroups[catId] = !state.collapsedGroups[catId];
-      saveState();
-      recalculateAndRender();
-    }
-
-    function updateCustomName(id, newName) {
-      const txn = state.transactions.find(t => t.id === id);
-      if (!txn) return;
-      txn.customName = newName.trim();
-      saveState();
-      recalculateAndRender();
-    }
-
-    function moveTransaction(id, newCategory) {
-      const txn = state.transactions.find(t => t.id === id);
-      if (!txn || txn.category === newCategory) return;
-
-      const oldCategory = txn.category;
-      const amt = Number(txn.debit) || Number(txn.credit) || 0;
-      txn.category = newCategory;
-
-      state.lastUndo = { id, oldCategory, newCategory };
-      recalculateAndRender();
-
-      showMoveToast(txn, oldCategory, newCategory, amt);
-    }
-
-    function moveAllByCustomName(customName, newCategory) {
-      const targets = state.transactions.filter(t => (t.customName || t.narration || 'Unnamed').trim() === customName);
-      if (!targets.length) return;
-      const totalAmt = targets.reduce((s, t) => s + (Number(t.debit) || 0), 0);
-      const prevMap = targets.map(t => ({ id: t.id, oldCategory: t.category }));
-      targets.forEach(t => { t.category = newCategory; });
-      state.lastUndo = { bulk: prevMap };
-      recalculateAndRender();
-      showToast(`Moved ${targets.length} "${customName}" txn(s) (${formatINR(totalAmt)}) → ${newCategory}`, true);
-    }
-
-    function undoLastMove() {
-      if (!state.lastUndo) return;
-      if (state.lastUndo.bulk) {
-        state.lastUndo.bulk.forEach(item => {
-          const t = state.transactions.find(x => x.id === item.id);
-          if (t) t.category = item.oldCategory;
-        });
-      } else {
-        const t = state.transactions.find(x => x.id === state.lastUndo.id);
-        if (t) t.category = state.lastUndo.oldCategory;
-      }
-      state.lastUndo = null;
-      document.getElementById('toastContainer').innerHTML = '';
-      recalculateAndRender();
-    }
-
-    function saveRuleForTxn(txnId, targetCategory) {
-      const txn = state.transactions.find(t => t.id === txnId);
-      if (!txn) return;
-      const pattern = (txn.customName || txn.narration || '').trim().toLowerCase();
-      if (!pattern) return;
-      const existing = state.rules.find(r => r.pattern === pattern);
-      if (existing) {
-        existing.category = targetCategory;
-      } else {
-        state.rules.push({ id: 'r_' + Date.now(), pattern, category: targetCategory });
-      }
-      saveState();
-      recalculateAndRender();
-      showToast(`Rule saved: matching "${pattern}" → ${targetCategory}`, false);
-    }
-
-    function showMoveToast(txn, oldCat, newCat, amt) {
-      const container = document.getElementById('toastContainer');
-      const label = txn.customName || txn.narration || 'Transaction';
-      container.innerHTML = `
-        <div class="pointer-events-auto bg-slate-900 text-white rounded-2xl p-3.5 shadow-xl border border-slate-700 space-y-2">
-          <div class="flex items-start justify-between gap-2 text-xs">
-            <div>
-              <p class="font-semibold">Moved ${formatINR(amt)} from ${escapeHtml(oldCat)} to ${escapeHtml(newCat)}</p>
-              <p class="text-slate-300 truncate max-w-[280px]">${escapeHtml(label)}</p>
-            </div>
-            <button onclick="this.closest('#toastContainer').innerHTML=''" class="text-slate-400 hover:text-white">✕</button>
-          </div>
-          <div class="flex items-center gap-2 text-xs">
-            <button onclick="undoLastMove()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-medium">Undo</button>
-            <button onclick="saveRuleForTxn('${txn.id}', '${escapeAttr(newCat)}')" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium">Save Rule for this Name</button>
-          </div>
-        </div>
-      `;
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { container.innerHTML = ''; }, 7500);
-    }
-
-    function showToast(msg, withUndo = false) {
-      const container = document.getElementById('toastContainer');
-      container.innerHTML = `
-        <div class="pointer-events-auto bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-xl text-xs flex items-center justify-between gap-3">
-          <span>${escapeHtml(msg)}</span>
-          ${withUndo ? `<button onclick="undoLastMove()" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 font-medium">Undo</button>` : ''}
-        </div>
-      `;
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { container.innerHTML = ''; }, 5000);
-    }
-
-    // Drag & Drop handlers
-    function handleDragStart(e, id) {
-      e.dataTransfer.setData('text/plain', id);
-      e.currentTarget.classList.add('txn-dragging');
-    }
-    function handleDragEnd(e) {
-      e.currentTarget.classList.remove('txn-dragging');
-      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-    }
-    function handleDragOver(e) {
-      e.preventDefault();
-      e.currentTarget.classList.add('drag-over');
-    }
-    function handleDragLeave(e) {
-      e.currentTarget.classList.remove('drag-over');
-    }
-    function handleDrop(e, targetCategory) {
-      e.preventDefault();
-      e.currentTarget.classList.remove('drag-over');
-      const id = e.dataTransfer.getData('text/plain');
-      if (id) moveTransaction(id, targetCategory);
-    }
-
-    // =========================================================================
-    // 5. Anomaly & Recurring SIP Detectors
-    // =========================================================================
-    function detectAnomalies(txns) {
-      const alerts = [];
-      const seen = new Map();
-      txns.forEach(t => {
-        if (!(t.debit > 0)) return;
-        const key = `${(t.customName || t.narration || '').toLowerCase()}|${t.debit}`;
-        if (seen.has(key)) {
-          alerts.push({ type: 'Duplicate', title: `${t.customName || t.narration} (${formatINR(t.debit)})`, detail: `Repeated on ${t.date} (prev ${seen.get(key)})` });
-        } else {
-          seen.set(key, t.date);
-        }
-      });
-
+      // Category allocation
       const byCat = {};
-      txns.forEach(t => {
-        if (!(t.debit > 0)) return;
-        byCat[t.category] = byCat[t.category] || [];
-        byCat[t.category].push(Number(t.debit));
-      });
-      const medians = {};
-      Object.entries(byCat).forEach(([cat, vals]) => {
-        const s = [...vals].sort((a, b) => a - b);
-        medians[cat] = s[Math.floor(s.length / 2)] || 0;
-      });
-      txns.forEach(t => {
-        const med = medians[t.category] || 0;
-        if (med > 0 && Number(t.debit) > med * 2.2) {
-          alerts.push({ type: 'Large Debit', title: `${t.customName || t.narration} (${formatINR(t.debit)})`, detail: `>2.2× ${t.category} median (${formatINR(med)})` });
-        }
-      });
-      return alerts;
-    }
-
-    function detectRecurring(txns) {
-      const groups = {};
-      txns.forEach(t => {
-        const k = (t.customName || '').trim().toLowerCase();
-        if (!k) return;
-        groups[k] = groups[k] || [];
-        groups[k].push(t);
-      });
-      return Object.entries(groups)
-        .filter(([, list]) => list.length >= 2)
-        .map(([k, list]) => ({
-          name: list[0].customName,
-          count: list.length,
-          total: list.reduce((s, x) => s + (Number(x.debit) || 0), 0),
-          isSip: /sip|mf|zerodha|groww|netflix|spotify|rent/i.test(k)
-        }));
-    }
-
-    function renderInsightsTab(anomalies, recurring) {
-      document.getElementById('anomalyList').innerHTML = anomalies.length ? anomalies.map(a => `
-        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs">
-          <span class="font-semibold text-amber-900">[${a.type}]</span>
-          <span class="font-medium text-slate-900 ml-1">${escapeHtml(a.title)}</span>
-          <p class="text-amber-800 mt-0.5">${escapeHtml(a.detail)}</p>
-        </div>
-      `).join('') : '<p class="text-xs text-slate-400">No anomalies or duplicate charges detected.</p>';
-
-      document.getElementById('recurringList').innerHTML = recurring.length ? recurring.map(r => `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-          <div>
-            <span class="font-semibold text-slate-900">${escapeHtml(r.name)}</span>
-            ${r.isSip ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">SIP / Subscription</span>' : ''}
-            <p class="text-slate-500 mt-0.5">${r.count} occurrences</p>
-          </div>
-          <span class="font-bold tabular-nums text-slate-900">${formatINR(r.total)}</span>
-        </div>
-      `).join('') : '<p class="text-xs text-slate-400">No recurring transactions detected yet.</p>';
-    }
-
-    // =========================================================================
-    // 6. Auto-Categorization Rules
-    // =========================================================================
-    function addRuleFromForm() {
-      const pattern = document.getElementById('newRulePattern').value.trim().toLowerCase();
-      const category = document.getElementById('newRuleCategory').value;
-      if (!pattern) return;
-      state.rules.push({ id: 'r_' + Date.now(), pattern, category });
-      document.getElementById('newRulePattern').value = '';
-      saveState();
-      recalculateAndRender();
-    }
-
-    function deleteRule(id) {
-      state.rules = state.rules.filter(r => r.id !== id);
-      saveState();
-      recalculateAndRender();
-    }
-
-    function applyRulesToAll() {
-      let changed = 0;
-      state.transactions.forEach(t => {
-        const hay = `${t.customName || ''} ${t.narration || ''}`.toLowerCase();
-        const rule = state.rules.find(r => hay.includes(r.pattern));
-        if (rule && t.category !== rule.category) {
-          t.category = rule.category;
-          changed++;
-        }
-      });
-      saveState();
-      recalculateAndRender();
-      showToast(`Applied rules: ${changed} transaction(s) updated.`);
-    }
-
-    function renderRulesTab() {
-      const list = document.getElementById('rulesList');
-      list.innerHTML = state.rules.length ? state.rules.map(r => `
-        <div class="px-4 py-2.5 flex items-center justify-between text-sm bg-white">
-          <div>
-            <span class="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(r.pattern)}</span>
-            <span class="text-slate-400 mx-2">→</span>
-            <span class="font-medium text-slate-800">${escapeHtml(r.category)}</span>
-          </div>
-          <button onclick="deleteRule('${r.id}')" class="text-xs text-rose-600 hover:underline">Remove</button>
-        </div>
-      `).join('') : '<div class="p-4 text-xs text-slate-400">No rules defined yet.</div>';
-    }
-
-    // =========================================================================
-    // 7. Import, Column Mapper, Custom Category & Export
-    // =========================================================================
-    function openImportModal(mode = 'upload') {
-      document.getElementById('importModal').classList.remove('hidden');
-      if (mode === 'paste') document.getElementById('rawPasteInput').focus();
-    }
-    function closeImportModal() {
-      document.getElementById('importModal').classList.add('hidden');
-      document.getElementById('columnMapperSection').classList.add('hidden');
-    }
-
-    function handleFileSelect(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const lowerName = file.name.toLowerCase();
-
-      if (lowerName.endsWith('.xls') || lowerName.endsWith('.xlsx')) {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          try {
-            const data = new Uint8Array(ev.target.result);
-            const workbook = XLSX.read(data, { type: 'array' });
-            const firstSheetName = workbook.SheetNames[0];
-            const sheet = workbook.Sheets[firstSheetName];
-            const csvText = XLSX.utils.sheet_to_csv(sheet);
-            document.getElementById('rawPasteInput').value = csvText;
-            prepareMappingFromPaste();
-            showToast(`Loaded Excel sheet "${firstSheetName}" from ${file.name}.`);
-          } catch (err) {
-            console.error('Excel parse error:', err);
-            showToast('Could not parse Excel file. Please check the file format.');
-          }
-        };
-        reader.readAsArrayBuffer(file);
-        return;
+      for (const t of debits) {
+        byCat[t.category] = (byCat[t.category] || 0) + t.amount;
       }
+      const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+      document.getElementById('totalSpendLabel').textContent = `Total Spend: ${totalDebit.toFixed(2)}`;
+      document.getElementById('categoryBars').innerHTML = entries.length
+        ? entries.map(([cat, amt]) => {
+            const pct = totalDebit ? (amt / totalDebit) * 100 : 0;
+            return `
+              <div class="bar-row">
+                <span>${escapeHtml(cat)}</span>
+                <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+                <span class="num">${amt.toFixed(2)}</span>
+              </div>
+            `;
+          }).join('')
+        : '<div class="sub">No debit transactions in this range.</div>';
 
-      const reader = new FileReader();
-      reader.onload = ev => {
-        document.getElementById('rawPasteInput').value = ev.target.result;
-        prepareMappingFromPaste();
-      };
-      reader.readAsText(file);
-    }
-
-    function parseDelimitedText(text) {
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      if (!lines.length) return { headers: [], rows: [] };
-      const delim = lines[0].includes('\t') ? '\t' : ',';
-      const splitLine = line => {
-        const res = [];
-        let cur = '', inQ = false;
-        for (let i = 0; i < line.length; i++) {
-          const ch = line[i];
-          if (ch === '"') { inQ = !inQ; continue; }
-          if (ch === delim && !inQ) { res.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        res.push(cur.trim());
-        return res;
-      };
-      const firstRow = splitLine(lines[0]);
-      const looksLikeHeader = isNaN(parseFloat(firstRow[firstRow.length - 1]?.replace(/[₹,]/g, '')));
-      const headers = looksLikeHeader ? firstRow : firstRow.map((_, i) => `Column ${i + 1}`);
-      const rows = (looksLikeHeader ? lines.slice(1) : lines).map(splitLine);
-      return { headers, rows };
-    }
-
-    function prepareMappingFromPaste() {
-      const raw = document.getElementById('rawPasteInput').value;
-      const { headers, rows } = parseDelimitedText(raw);
-      if (!rows.length) {
-        showToast('No valid rows found to parse.');
-        return;
-      }
-      pendingHeaders = headers;
-      pendingParsedRows = rows;
-
-      const fillMap = (selectId, keywords, allowNone = false) => {
-        const sel = document.getElementById(selectId);
-        const opts = (allowNone ? ['<option value="-1">— None —</option>'] : [])
-          .concat(headers.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`));
-        sel.innerHTML = opts.join('');
-        const idx = headers.findIndex(h => keywords.some(k => h.toLowerCase().includes(k)));
-        if (idx >= 0) sel.value = String(idx);
-        else if (allowNone) sel.value = '-1';
-      };
-
-      fillMap('mapDate', ['date', 'txn date', 'val date']);
-      fillMap('mapDesc', ['desc', 'narration', 'particular', 'remarks', 'details']);
-      fillMap('mapName', ['name', 'label', 'alias', 'custom'], true);
-      fillMap('mapDebit', ['debit', 'withdrawal', 'amount', 'dr'], false);
-      fillMap('mapCredit', ['credit', 'deposit', 'cr'], true);
-      fillMap('mapCategory', ['category', 'group', 'gpay'], true);
-
-      document.getElementById('parsedRowCount').textContent = `${rows.length} rows detected`;
-      document.getElementById('columnMapperSection').classList.remove('hidden');
-    }
-
-    function confirmImportTransactions() {
-      const iDate = Number(document.getElementById('mapDate').value);
-      const iDesc = Number(document.getElementById('mapDesc').value);
-      const iName = Number(document.getElementById('mapName').value);
-      const iDebit = Number(document.getElementById('mapDebit').value);
-      const iCredit = Number(document.getElementById('mapCredit').value);
-      const iCat = Number(document.getElementById('mapCategory').value);
-
-      const cleanNum = v => Math.abs(parseFloat(String(v || '0').replace(/[₹,\s]/g, '')) || 0);
-
-      const imported = pendingParsedRows.map((r, idx) => {
-        const narration = r[iDesc] || '';
-        const customName = (iName >= 0 && r[iName]) ? r[iName] : narration.split('/').pop() || `Txn ${idx + 1}`;
-        const debit = cleanNum(r[iDebit]);
-        const credit = iCredit >= 0 ? cleanNum(r[iCredit]) : 0;
-
-        let category = (iCat >= 0 && r[iCat]) ? r[iCat] : 'Uncategorized';
-        const matchedCat = state.categories.find(c => c.id.toLowerCase() === category.toLowerCase());
-        category = matchedCat ? matchedCat.id : 'Uncategorized';
-
-        const hay = `${customName} ${narration}`.toLowerCase();
-        const rule = state.rules.find(ru => hay.includes(ru.pattern));
-        if (rule && category === 'Uncategorized') category = rule.category;
-
-        return {
-          id: 'imp_' + Date.now() + '_' + idx,
-          date: r[iDate] || new Date().toISOString().slice(0, 10),
-          narration,
-          customName,
-          debit,
-          credit,
-          category
-        };
-      });
-
-      state.transactions = imported.concat(state.transactions);
-      closeImportModal();
-      recalculateAndRender();
-      showToast(`Imported ${imported.length} transaction(s) locally.`);
-    }
-
-    function loadSampleStatement() {
-      state.transactions = JSON.parse(JSON.stringify(SAMPLE_TRANSACTIONS));
-      recalculateAndRender();
-      showToast('Loaded realistic Indian bank/UPI sample statement.');
-    }
-
-    function openAddCategoryModal() {
-      document.getElementById('categoryModal').classList.remove('hidden');
-      document.getElementById('customCategoryName').focus();
-    }
-    function closeCategoryModal() {
-      document.getElementById('categoryModal').classList.add('hidden');
-    }
-    function saveCustomCategory() {
-      const name = document.getElementById('customCategoryName').value.trim();
-      const color = document.getElementById('customCategoryColor').value || '#6366f1';
-      if (!name) return;
-      if (!state.categories.some(c => c.id.toLowerCase() === name.toLowerCase())) {
-        state.categories.splice(state.categories.length - 1, 0, { id: name, color, icon: '🏷️' });
-      }
-      document.getElementById('customCategoryName').value = '';
-      closeCategoryModal();
-      recalculateAndRender();
-      showToast(`Created category "${name}".`);
-    }
-
-    function toggleExportMenu() {
-      document.getElementById('exportMenu').classList.toggle('hidden');
-    }
-
-    function exportCSV() {
-      const headers = ['Date', 'Custom Name', 'Narration', 'Debit', 'Credit', 'Google Pay Category'];
-      const rows = state.transactions.map(t =>
-        [t.date, t.customName, t.narration, t.debit, t.credit, t.category]
-          .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
-      );
-      downloadFile('paytrack-reconciled.csv', [headers.join(','), ...rows].join('\n'), 'text/csv');
-    }
-
-    function exportJSON() {
-      downloadFile('paytrack-backup.json', JSON.stringify(state, null, 2), 'application/json');
-    }
-
-    function downloadFile(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function resetAllData() {
-      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-      state.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
-      state.transactions = [];
-      state.rules = [];
-      state.selectedCategory = 'ALL';
-      recalculateAndRender();
-      showToast('Cleared local PayTrack data.');
+      // Table
+      const tbody = document.getElementById('txTableBody');
+      tbody.innerHTML = filtered
+        .slice()
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map(t => `
+          <tr>
+            <td>${escapeHtml(t.date)}</td>
+            <td>${escapeHtml(t.desc)}</td>
+            <td><span class="pill">${escapeHtml(t.category)}</span></td>
+            <td>${t.type}</td>
+            <td class="num">${t.type === 'debit' ? '-' : '+'}${t.amount.toFixed(2)}</td>
+            <td class="num"><button class="secondary" style="padding:3px 8px" onclick="deleteTx('${t.id}')">Delete</button></td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="sub">No matching transactions.</td></tr>';
     }
 
     function escapeHtml(str) {
-      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    }
-    function escapeAttr(str) {
-      return escapeHtml(str).replace(/`/g, '&#96;');
+      return String(str).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
     }
 
-    // Wire search inputs
-    ['globalSearch', 'mobileSearch'].forEach(id => {
-      document.getElementById(id)?.addEventListener('input', () => recalculateAndRender());
+    function deleteTx(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+      render();
+    }
+
+    function removeWatch(id) {
+      state.watchlist = state.watchlist.filter(w => w.id !== id);
+      saveState();
+      render();
+    }
+
+    // Manual transaction
+    document.getElementById('txDate').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('txForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const amount = parseNum(document.getElementById('txAmount').value);
+      const date = document.getElementById('txDate').value;
+      const category = document.getElementById('txCategory').value;
+      const type = document.getElementById('txType').value;
+      const desc = document.getElementById('txDesc').value.trim();
+      if (!amount || !date || !desc) return;
+      state.transactions.push({ id: String(Date.now()), date, desc, category, type, amount });
+      saveState();
+      document.getElementById('txAmount').value = '';
+      document.getElementById('txDesc').value = '';
+      document.getElementById('txStatus').textContent = 'Added!';
+      setTimeout(() => { document.getElementById('txStatus').textContent = ''; }, 1800);
+      render();
     });
 
-    // Boot
-    loadState();
-    recalculateAndRender();
+    // Watchlist add
+    document.getElementById('watchlistForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const label = document.getElementById('watchLabel').value.trim();
+      const keywords = document.getElementById('watchKeywords').value
+        .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+      if (!label || !keywords.length) return;
+      state.watchlist.push({ id: 'w-' + Date.now(), label, keywords });
+      saveState();
+      document.getElementById('watchLabel').value = '';
+      document.getElementById('watchKeywords').value = '';
+      render();
+    });
+
+    // Date presets
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const now = new Date();
+        const to = now.toISOString().slice(0, 10);
+        const fromEl = document.getElementById('dateFrom');
+        const toEl = document.getElementById('dateTo');
+        const preset = btn.dataset.preset;
+        if (preset === 'all') {
+          fromEl.value = '';
+          toEl.value = '';
+        } else if (preset === 'week') {
+          const d = new Date(now);
+          d.setDate(now.getDate() - now.getDay());
+          fromEl.value = d.toISOString().slice(0, 10);
+          toEl.value = to;
+        } else if (preset === 'month') {
+          fromEl.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+          toEl.value = to;
+        } else if (preset === '30d') {
+          const d = new Date(now);
+          d.setDate(now.getDate() - 30);
+          fromEl.value = d.toISOString().slice(0, 10);
+          toEl.value = to;
+        }
+        render();
+      });
+    });
+
+    ['dateFrom', 'dateTo', 'searchBox'].forEach(id => {
+      document.getElementById(id).addEventListener('input', render);
+    });
+
+    // File import + robust header detection
+    document.getElementById('fileInput').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      // Skip decorative lines like "****" and find the first real header row
+      let headerIdx = rawRows.findIndex(r => {
+        const nonEmpty = r.map(v => String(v).trim()).filter(Boolean);
+        if (nonEmpty.length < 2) return false;
+        if (nonEmpty.every(v => /^[\*\-=_#]+$/.test(v))) return false;
+        return nonEmpty.some(v => /date|narration|description|particulars|withdrawal|debit|deposit|credit|amount/i.test(v));
+      });
+      if (headerIdx === -1) {
+        headerIdx = rawRows.findIndex(r => r.filter(v => String(v).trim()).length >= 2);
+      }
+      if (headerIdx === -1) return;
+
+      const headers = rawRows[headerIdx].map((h, i) => String(h || `Col_${i + 1}`).trim());
+      const rows = rawRows.slice(headerIdx + 1).filter(r => r.some(v => String(v).trim() !== ''));
+      parsedSheet = { headers, rows };
+
+      const fillSelect = (id, allowNone = false) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = (allowNone ? '<option value="">— None —</option>' : '') +
+          headers.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join('');
+      };
+      fillSelect('mapDate');
+      fillSelect('mapDesc');
+      fillSelect('mapDebit');
+      fillSelect('mapCredit', true);
+
+      const pick = re => headers.findIndex(h => re.test(h));
+      const dIdx = pick(/date/i);
+      const nIdx = pick(/narration|description|particulars|remarks/i);
+      const wIdx = pick(/withdrawal|debit/i);
+      const cIdx = pick(/deposit|credit/i);
+      if (dIdx >= 0) document.getElementById('mapDate').value = dIdx;
+      if (nIdx >= 0) document.getElementById('mapDesc').value = nIdx;
+      if (wIdx >= 0) document.getElementById('mapDebit').value = wIdx;
+      if (cIdx >= 0) document.getElementById('mapCredit').value = cIdx;
+
+      document.getElementById('mapperBox').classList.add('active');
+    });
+
+    document.getElementById('applyMapBtn').addEventListener('click', () => {
+      const dCol = Number(document.getElementById('mapDate').value);
+      const nCol = Number(document.getElementById('mapDesc').value);
+      const wCol = Number(document.getElementById('mapDebit').value);
+      const cVal = document.getElementById('mapCredit').value;
+      const cCol = cVal === '' ? -1 : Number(cVal);
+
+      let added = 0;
+      for (const r of parsedSheet.rows) {
+        const date = toIsoDate(r[dCol]);
+        const desc = String(r[nCol] || '').trim();
+        const debit = parseNum(r[wCol]);
+        const credit = cCol >= 0 ? parseNum(r[cCol]) : 0;
+        if (!date && !desc) continue;
+        if (debit > 0) {
+          state.transactions.push({
+            id: 'imp-' + Date.now() + '-' + added,
+            date: date || new Date().toISOString().slice(0, 10),
+            desc: desc || 'Imported Debit',
+            category: guessCategory(desc),
+            type: 'debit',
+            amount: debit
+          });
+          added++;
+        } else if (credit > 0) {
+          state.transactions.push({
+            id: 'imp-' + Date.now() + '-' + added,
+            date: date || new Date().toISOString().slice(0, 10),
+            desc: desc || 'Imported Credit',
+            category: 'Income',
+            type: 'credit',
+            amount: credit
+          });
+          added++;
+        }
+      }
+      saveState();
+      document.getElementById('mapStatus').textContent = `Imported ${added} rows.`;
+      render();
+    });
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      state.transactions = SAMPLE_TX.slice();
+      state.watchlist = DEFAULT_WATCHLIST.slice();
+      saveState();
+      render();
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      state.transactions = [];
+      saveState();
+      render();
+    });
+
+    render();
   </script>
 </body>
 </html>
